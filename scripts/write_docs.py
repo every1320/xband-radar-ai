@@ -64,9 +64,13 @@ Measured calibration/clutter/target data for fine-tuning and validation; hybrid 
 
     readme = f"""# X-band Radar AI
 
-**Where deep learning helps an FMCW MIMO radar - and where it does not.**
+[![Open the live dashboard](https://static.streamlit.io/badges/streamlit_badge_black_white.svg)](https://xband-radar-ai.streamlit.app)
 
-[Live dashboard](https://xband-radar-ai.streamlit.app) · [Technical report (PDF)](docs/xband_radar_ai_report.pdf) · [Deployment guide](DEPLOY.md)
+**Live demo:** <https://xband-radar-ai.streamlit.app>. Build a scene (drones, birds, people, vehicles, clutter), run one radar frame through the whole chain, and compare CFAR vs CNN detections, FFT/MUSIC/ML vs DL angles and feature vs CNN classification side by side. No install needed. A sleeping app takes about 30 s to wake up.
+
+**Full write-up:** [X-band Radar AI technical report (PDF, 10 pages)](docs/xband_radar_ai_report.pdf) · [Deployment guide](DEPLOY.md)
+
+**Where deep learning helps an FMCW MIMO radar - and where it does not.**
 
 An X-band (9.5 GHz) FMCW TDM-MIMO surveillance radar ({CFG.n_tx} Tx x {CFG.n_rx} Rx = {CFG.n_virt}-element virtual array) is simulated from raw ADC samples to target class. At three stages a neural network is compared with the strongest classical method on **identical data and identical operating points**.
 
