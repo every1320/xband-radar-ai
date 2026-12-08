@@ -1,0 +1,7 @@
+# Runtime (dashboard + NumPy inference) - this is what Streamlit Community Cloud installs
+numpy>=1.26
+scipy>=1.11
+pandas>=2.0
+plotly>=5.20
+streamlit>=1.50
+scikit-learn>=1.3

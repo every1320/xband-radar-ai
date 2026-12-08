@@ -1,0 +1,5 @@
+# Training / evaluation / figures (local only)
+-r requirements.txt
+torch>=2.2
+matplotlib>=3.8
+pytest>=8
