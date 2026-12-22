@@ -170,3 +170,41 @@ def est_dl_batch(model, Y, k):
 def match_error(est, true):
     """Sorted matching (sources are sorted by angle)."""
     return np.sort(est) - np.sort(true)
+
+
+def est_dml_batch(Y, k, D, grid, n_iter=4):
+    """The same alternating-projection ML as est_dml_ap (k <= 2), vectorised over snapshots.
+
+    With one source fixed, the projection has a closed form in the correlations d^H y and D^H D, so the table products are
+    computed once. Use this version for a like-for-like speed comparison with the batched network."""
+    if k > 2:
+        raise ValueError("est_dml_batch supports k <= 2")
+    Dn = (D / (np.linalg.norm(D, axis=0, keepdims=True) + 1e-12)).astype(np.complex64)
+    B = np.atleast_2d(Y).astype(np.complex64) @ Dn.conj()                       # (n, G)
+    r = np.arange(len(B))
+    P = np.abs(B) ** 2
+    if k == 1:
+        cand = [(P.argmax(1), P)]
+    else:
+        G = Dn.conj().T @ Dn
+
+        def cost(o):                                                            # likelihood with source o projected out
+            h = G[:, o].T
+            m = np.abs(B - h * B[r, o][:, None]) ** 2 / np.maximum(1 - np.abs(h) ** 2, 1e-9)
+            for q in range(-2, 3):                                              # forbid duplicates
+                m[r, np.clip(o + q, 0, len(grid) - 1)] = 0
+            return m
+
+        i = P.argmax(1)
+        j = cost(i).argmax(1)
+        for _ in range(n_iter):
+            i = cost(j).argmax(1)
+            j = cost(i).argmax(1)
+        cand = [(i, cost(j)), (j, cost(i))]
+    out = []
+    for a, m in cand:
+        a = np.clip(a, 1, len(grid) - 2)
+        y0, y1, y2 = m[r, a - 1], m[r, a], m[r, a + 1]
+        den = y0 - 2 * y1 + y2
+        out.append(grid[a] + np.where(den != 0, 0.5 * (y0 - y2) / np.where(den == 0, 1, den), 0) * (grid[1] - grid[0]))
+    return np.sort(np.stack(out, 1), 1)

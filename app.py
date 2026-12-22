@@ -67,6 +67,7 @@ def calib(name):
 
 
 det, doa, cls = load("detection.json"), load("doa.json"), load("classification.json")
+chk = load("baseline_checks.json")          # stronger classical settings (scripts/check_baselines.py)
 
 
 def line_fig(x, series: dict, title, xt, yt, logy=False, h=340, yrange=None, vline=None):
@@ -142,15 +143,19 @@ with tabs[0]:
     m = st.columns(4)
     dn = det["clutter"]
     i8 = dn["snr_db"].index(8) if 8 in dn["snr_db"] else len(dn["snr_db"]) // 2
-    m[0].metric("Pd in clutter @ 8 dB, Pfa 1e-4", f"{dn['pd']['CNN'][i8] * 100:.0f} %",
-                f"{(dn['pd']['CNN'][i8] - dn['pd']['OS-CFAR'][i8]) * 100:+.0f} pt vs OS-CFAR")
+    pdd = chk["detection_clutter"]["pd"]["per_doppler"]
+    m[0].metric("Pd in clutter @ 8 dB, Pfa 1e-4", f"{pdd['CNN'][i8] * 100:.0f} %",
+                f"{(pdd['CNN'][i8] - pdd['OS-CFAR'][i8]) * 100:+.0f} pt vs OS-CFAR",
+                help="One threshold per Doppler bin for every detector (scripts/check_baselines.py).")
     j2 = doa["seps"].index(2.0)
     r2 = doa["S2"]["res10"]
     m[1].metric("Resolve 2 targets 2° apart (real unit, 10 dB)", f"{r2['DL (unit)'][j2] * 100:.0f} %",
-                f"{(r2['DL (unit)'][j2] - r2['MUSIC (cal.)'][j2]) * 100:+.0f} pt vs MUSIC (cal.)")
-    t = doa["timing_ms_per_snapshot"]
-    m[2].metric("DOA compute per snapshot", f"{t['DL (NumPy, batch)'] * 1e3:.0f} µs",
-                f"{t['DML (cal. table)'] / t['DL (NumPy, batch)']:.0f}x faster than DML", delta_color="normal")
+                f"{(r2['DL (unit)'][j2] - r2['MUSIC (cal.)'][j2]) * 100:+.0f} pt vs MUSIC (cal.)",
+                help="MUSIC uses a one-point calibration. ML with the full calibration table resolves "
+                     f"{chk['doa']['resolution_10dB_4000_trials']['2.0']['ML (cal. table)'] * 100:.0f} %.")
+    t = chk["doa"]["timing_ms_per_snapshot_1_thread"]
+    m[2].metric("DOA compute per snapshot (batch)", f"{t['DL, batch'] * 1e3:.0f} µs",
+                f"{t['ML, batch'] / t['DL, batch']:.1f}x faster than vectorised ML", delta_color="normal")
     m[3].metric("Micro-Doppler accuracy (4 classes)", f"{cls['acc']['CNN (images)'] * 100:.1f} %",
                 f"{(cls['acc']['CNN (images)'] - cls['acc']['RF (features)']) * 100:+.1f} pt vs RF")
     st.info("All numbers come from simulated data. They show *relative* behaviour of methods under "
@@ -312,7 +317,7 @@ with tabs[3]:
     cc[0].plotly_chart(line_fig(doa["S4"]["seps"], doa["S4"]["res"], "S4 · three sources (DL trained on <= 2)",
                                 "Spacing [deg]", "P(all resolved)", yrange=[0, 1.02]), width="stretch")
     cc[1].markdown("**Compute per snapshot** (single thread, NumPy)")
-    cc[1].dataframe(pd.DataFrame({"ms": {k: f"{v:.3f}" for k, v in doa["timing_ms_per_snapshot"].items()}}),
+    cc[1].dataframe(pd.DataFrame({"ms": {k: f"{v:.3f}" for k, v in chk["doa"]["timing_ms_per_snapshot_1_thread"].items()}}),
                     width="stretch")
 
 # =============================================================== classification

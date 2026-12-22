@@ -189,6 +189,11 @@ def build():
     j15 = seps.index(1.5)
     r10 = doa["S2"]["res10"]
     tim = doa["timing_ms_per_snapshot"]
+    chk = json.loads((RESULTS / "baseline_checks.json").read_text())
+    cd, tb = chk["detection_clutter"], chk["doa"]["timing_ms_per_snapshot_1_thread"]
+    rb = chk["doa"]["resolution_10dB_4000_trials"]
+    pdd = cd["pd"]["per_doppler"]
+    spd, spd1 = tb["ML, batch"] / tb["DL, batch"], tb["ML, loop"] / tb["DL, one by one"]
     acc = cls["acc"]
     kinds = det["clutter"]["pd_by_kind"]
     drift = det["pfa_drift_noise_to_clutter"]
@@ -217,9 +222,10 @@ def build():
     S.append(kpi_row([
         (f"+{gain60} dB", "Detection in clutter: SNR gain of the CNN over OS-CFAR at Pd = 0.6, Pfa = 1e-4"),
         (f"{r10['DL (unit)'][j2] * 100:.0f} %", f"Two targets 2° apart resolved by DL on a real (imperfect) unit "
-                                                 f"vs {r10['MUSIC (cal.)'][j2] * 100:.0f} % for calibrated MUSIC (10 dB)"),
-        (f"{tim['DML (cal. table)'] / tim['DL (NumPy, batch)']:.0f}x", "Faster DOA than the deterministic ML "
-                                                                        "estimator with near-identical accuracy"),
+                                                 f"vs {rb['2.0']['ML (cal. table)'] * 100:.0f} % for ML with the same calibration table and "
+                                                 f"{r10['MUSIC (cal.)'][j2] * 100:.0f} % for one-point-calibrated MUSIC"),
+        (f"{spd:.1f}-{spd1:.0f}x", "Faster DOA than deterministic ML with similar accuracy "
+                                    "(both vectorised / one snapshot at a time)"),
         (f"{acc['CNN (images)'] * 100:.1f} %", f"4-class micro-Doppler accuracy (CNN) vs "
                                                f"{acc['RF (features)'] * 100:.1f} % for features + Random Forest"),
     ]))
@@ -231,8 +237,8 @@ def build():
              f"<b>no gain in pure noise</b> (CFAR already near-optimal)"],
             ["Direction of arrival", "FFT, FBSS-MUSIC, deterministic ML with a measured calibration table",
              "MLP on phase-invariant snapshot features",
-             f"<font color='#1E8449'><b>AI ≈ ML accuracy at ~{tim['DML (cal. table)'] / tim['DL (NumPy, batch)']:.0f}x "
-             f"lower compute</b></font>; beats MUSIC on a real unit; ML still better below 1.5°"],
+             f"<font color='#1E8449'><b>AI ≈ ML accuracy, {spd:.1f}x (batch) to {spd1:.0f}x "
+             f"(single) faster</b></font>; beats one-point-calibrated MUSIC; ML still better at 1.5° and below"],
             ["Classification", "11 hand-crafted micro-Doppler features + Random Forest",
              "2-scale micro-Doppler CNN", ""],
             ]
@@ -324,7 +330,10 @@ def build():
         f"<b>Large benefit in clutter.</b> The CNN reaches Pd = 0.6 at {s60c} dB versus {s60o} dB for OS-CFAR "
         f"(a {gain60} dB gain). At {snr[i8]} dB it detects {pdc['CNN'][i8] * 100:.0f} % of targets while both CFARs "
         "detect almost none, because residual clutter around zero Doppler and weather edges forces the CFAR "
-        "thresholds up to keep Pfa at 1e-4. The CNN learned the shape of clutter (extended along range, smooth) "
+        "threshold, one value for the whole map, up to keep Pfa at 1e-4. "
+        f"<b>Part of this is the threshold, not the detector:</b> with one threshold per Doppler bin OS-CFAR recovers to "
+        f"{pdd['OS-CFAR'][i8] * 100:.0f} % at {snr[i8]} dB against {pdd['CNN'][i8] * 100:.0f} % for the CNN, and the gain at Pd 0.6 "
+        f"stays {snr_at(pdd['OS-CFAR'], 0.6) - snr_at(pdd['CNN'], 0.6)} dB. The CNN learned the shape of clutter (extended along range, smooth) "
         "versus targets (compact) and can keep a low threshold.",
         f"<b>Better Pfa robustness in this test</b>: with thresholds from the noise environment, the CNN's false-alarm "
         f"rate rose {drift['CNN'] / det['pfa']:.0f}x in clutter vs {drift['CA-CFAR'] / det['pfa']:.0f}x for CA-CFAR. "
@@ -345,9 +354,9 @@ def build():
 
     # ---------------- 3. DOA
     S.extend(banner("MODULE 2  ·  DIRECTION OF ARRIVAL", "3. Direction of arrival from a single snapshot",
-                    f"<b>Takeaway:</b> maximum-likelihood-level accuracy at "
-                    f"{tim['DML (cal. table)'] / tim['DL (NumPy, batch)']:.0f}x lower compute, and clearly better than "
-                    "calibrated MUSIC on imperfect hardware; ML still wins below 1.5° and after hardware changes."))
+                    f"<b>Takeaway:</b> maximum-likelihood-level accuracy, {spd:.1f}x (batch) to {spd1:.0f}x (single) faster, and clearly "
+                    "better than one-point-calibrated MUSIC on imperfect hardware; ML still wins at 1.5° and below and after "
+                    "hardware changes."))
     S.append(P(
         "One detection gives one snapshot: 32 complex values. Classical estimators: FFT beamforming, "
         "forward-backward spatially-smoothed MUSIC (20-element subarrays), and deterministic maximum likelihood "
@@ -394,10 +403,12 @@ def build():
         f"follows the CRB ({s2['DL (unit)'][k20]:.3f}° at 20 dB) exactly like ML with a full calibration table. "
         f"The same network trained on the ideal model is no better than FFT ({s2['DL (ideal-trained)'][k20]:.2f}°): "
         "<b>the value comes from the unit-specific data, not from the network alone</b>.",
-        f"<b>Cost</b>: DL needs {tim['DL (NumPy, batch)'] * 1e3:.0f} µs per snapshot (batched) vs "
-        f"{tim['DML (cal. table)']:.1f} ms for ML and {tim['MUSIC']:.1f} ms for MUSIC - "
-        f"{tim['DML (cal. table)'] / tim['DL (NumPy, batch)']:.0f}x and {tim['MUSIC'] / tim['DL (NumPy, batch)']:.0f}x "
-        "faster, with no eigen-decomposition or iterative search.",
+        f"<b>Cost</b>: the table mixes a batched network with estimators run one snapshot at a time. Like for like on one "
+        f"thread, DL needs {tb['DL, batch'] * 1e3:.0f} µs vs {tb['ML, batch'] * 1e3:.0f} µs for vectorised ML ({spd:.1f}x), and "
+        f"{tb['DL, one by one']:.1f} ms vs {tb['ML, loop']:.1f} ms one snapshot at a time ({spd1:.0f}x).",
+        f"<b>Same calibration data, same result</b>: in 4,000 trials at 10 dB on the real unit, DL and ML with the calibration "
+        f"table resolve {rb['2.0']['DL (unit)'] * 100:.0f} % and {rb['2.0']['ML (cal. table)'] * 100:.0f} % of 2° pairs, but "
+        f"{rb['1.5']['DL (unit)'] * 100:.0f} % and {rb['1.5']['ML (cal. table)'] * 100:.0f} % of 1.5° pairs.",
         "<b>Robustness to change is a weakness</b>: after an Rx failure the classical estimators simply mask the dead "
         f"channels; the network degrades at low SNR (RMSE {doa['S3']['rmse']['DL (unit)'][2]:.1f}° vs "
         f"{doa['S3']['rmse']['DML (cal. table)'][2]:.2f}° at 0 dB) and needs re-training to recover.",
@@ -505,6 +516,7 @@ def build():
                "python scripts/train_detection.py          # ~15 min (2 cores)<br/>"
                "python scripts/train_doa.py                # ~25 min<br/>"
                "python scripts/train_classifier.py         # ~10 min<br/>"
+               "python scripts/check_baselines.py          # ~5 min<br/>"
                "python scripts/make_figures.py; python scripts/build_report.py<br/>"
                "python -m pytest -q                        # simulator + NumPy/PyTorch parity tests"
                .replace("  ", "&nbsp;&nbsp;"), "code"))
